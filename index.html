@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#F4F3EF">
+<meta name="description" content="秒开、可离线、低饱和配色的课程表。查阅为主，编辑按需加载。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>if(/iP(hone|ad|od)/.test(navigator.userAgent)){var a=document.querySelector('link[rel="apple-touch-icon"]');if(a)a.href='apple-touch-icon-square.png';}</script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="课表">
+<link rel="stylesheet" href="styles.css">
+<title>课表 · 素</title>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="brand-text">
+        <strong>课表</strong>
+        <button type="button" class="semester-btn" id="semesterLabel" aria-label="选择周次">正在准备…</button>
+      </div>
+    </div>
+    <div class="week-nav" role="group" aria-label="切换周次">
+      <button type="button" id="btnPrevWeek" aria-label="上一周">‹</button>
+      <button type="button" id="btnToday" class="today-btn">本周</button>
+      <button type="button" id="btnNextWeek" aria-label="下一周">›</button>
+    </div>
+  </header>
+
+  <div class="weekstrip" id="weekstrip" role="tablist" aria-label="选择日期"></div>
+
+  <main class="main" id="main">
+
+    <!-- 查阅：今天 -->
+    <section class="view" id="view-day" aria-label="今日课程">
+      <div class="day-back" id="dayBack" hidden><span id="dayBackText"></span><button type="button" id="btnBackToday">回到今天</button></div>
+      <div class="hero-card" id="heroCard"></div>
+      <div class="section-head"><h2>今日安排</h2><span class="hint" id="dayCountLabel"></span></div>
+      <div class="timeline" id="timeline"></div>
+    </section>
+
+    <!-- 查阅：周表 -->
+    <section class="view" id="view-week" aria-label="周课表" hidden>
+      <div class="grid-toolbar">
+        <span class="hint" id="gridHint">左右滑切周 · 点课程看详情</span>
+        <div class="toolbar-actions">
+          <button type="button" class="chip" id="btnAddSticky">✦ 便利贴</button>
+          <button type="button" class="chip" id="btnExportImg">导出图片</button>
+          <button type="button" class="chip" id="btnOverlayToggle" hidden>底图对齐</button>
+          <div class="wseg" role="group" aria-label="周表列宽">
+            <button type="button" class="chip wseg-btn on" id="btnFitGrid" aria-pressed="true" title="精确铺满屏宽">适应</button>
+            <button type="button" class="chip wseg-btn" id="btnWideGrid" aria-pressed="false" title="更宽的列，可左右滑动">宽松</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid-scroll" id="gridScroll">
+        <div class="grid-frame" id="gridFrame">
+          <div class="grid" id="grid"></div>
+          <div class="overlay-layer" id="overlayLayer" hidden><img id="overlayImg" alt="课表截图底图" draggable="false"></div>
+        </div>
+      </div>
+      <div class="align-panel" id="alignPanel" hidden>
+        <div class="align-row"><label for="opacityRange">透明度</label><input type="range" id="opacityRange" min="10" max="90" value="45"></div>
+        <div class="align-row"><label for="scaleRange">缩放</label><input type="range" id="scaleRange" min="60" max="180" value="100"></div>
+        <div class="align-row align-buttons" id="alignNudge">
+          <button type="button" class="chip" data-nudge="up">↑</button>
+          <button type="button" class="chip" data-nudge="down">↓</button>
+          <button type="button" class="chip" data-nudge="left">←</button>
+          <button type="button" class="chip" data-nudge="right">→</button>
+          <button type="button" class="chip" id="btnAlignReset">复位</button>
+        </div>
+        <div class="row-actions" id="alignActions">
+          <button type="button" class="btn btn-ghost" id="btnAlignRemove">移除底图</button>
+          <button type="button" class="btn btn-primary" id="btnAlignDone">完成对齐 · 开始填课</button>
+        </div>
+        <p class="tip" id="alignTip">拖动图片可移动；对齐后点网格空格子，照着截图填课。</p>
+      </div>
+      <p class="tip" id="offWeekTip" hidden>虚线淡块 = 本周不上（单双周 / 指定周次），仍可点开查看详情。</p>
+      <p class="tip" id="stickyTip" hidden>✦ 便利贴只出现在当天，不会同步到每周；点开可改日期、时间或删除。</p>
+    </section>
+
+    <!-- 便签整页：三类便利贴集中查看（内容按需载入） -->
+    <section class="view" id="view-notes" aria-label="便签" hidden><div id="notesHost"></div></section>
+
+    <!-- 编辑模式：内容按需注入 -->
+    <section class="view" id="view-edit" aria-label="编辑模式" hidden><div id="editHost"></div></section>
+  </main>
+
+  <nav class="tabbar" aria-label="主导航">
+    <button type="button" class="tab" data-view="day"><span class="tab-ico">◷</span>今天</button>
+    <button type="button" class="tab" data-view="week"><span class="tab-ico">▦</span>周表</button>
+    <button type="button" class="tab" data-view="notes"><span class="tab-ico">✦</span>便签</button>
+    <button type="button" class="tab" data-view="edit"><span class="tab-ico">✎</span>编辑</button>
+  </nav>
+</div>
+
+<!-- 只读课程详情（查阅功能，始终可用，不依赖编辑模块） -->
+<div class="sheet-backdrop" id="detailBackdrop" hidden></div>
+<section class="sheet detail-sheet" id="detailSheet" aria-label="课程详情" hidden>
+  <div class="sheet-handle"></div>
+  <div id="detailBody"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="core.js" defer></script>
+<script>
+/* 启动看门狗：首屏脚本没跑起来时给可操作的提示，而不是永远停在「正在准备…」 */
+(function () {
+  var done = false;
+  function fail(msg) {
+    if (done || window.KB) return;
+    done = true;
+    var label = document.getElementById('semesterLabel');
+    if (label) label.textContent = '启动失败';
+    var host = document.getElementById('heroCard');
+    if (!host) return;
+    host.innerHTML =
+      '<div class="hero-kicker">启动状态</div>' +
+      '<div class="hero-title">课表没能启动</div>' +
+      '<div class="hero-meta" style="display:block;line-height:1.7">' + msg +
+      '<br>课程数据仍保存在本机，请不要清除浏览器数据或卸载应用。</div>' +
+      '<div class="row-actions"><button type="button" class="btn btn-primary" id="kbRetry">联网后重新加载</button></div>';
+    var btn = document.getElementById('kbRetry');
+    if (btn) btn.onclick = function () { location.reload(); };
+  }
+  window.__kbFail = fail;
+  window.addEventListener('error', function (e) {
+    var t = e && e.target;
+    if (t && t.tagName && t.tagName !== 'SCRIPT') return;
+    fail('核心脚本加载或执行失败。');
+  }, true);
+  setTimeout(function () {
+    fail('页面文件没能完整载入。通常是首次使用或刚更新版本时缓存没建全，联网打开一次即可恢复。');
+  }, 4000);
+})();
+</script>
+</body>
+</html>

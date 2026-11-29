@@ -1,0 +1,21 @@
+{
+  "name": "sukebiao-timetable",
+  "version": "1.0.0",
+  "description": "素课表：秒开、离线可用的轻量课程表 PWA，支持截图导入、单双周、三类便签与可选的多端同步。",
+  "license": "MIT",
+  "keywords": [
+    "pwa",
+    "timetable",
+    "course-schedule",
+    "offline-first",
+    "no-framework",
+    "local-first",
+    "chinese"
+  ],
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

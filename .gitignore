@@ -1,0 +1,18 @@
+# 同步服务的落盘数据（含加密后的用户内容）
+.syncdata/
+
+# 依赖与日志
+node_modules/
+*.log
+npm-debug.log*
+
+# 编辑器 / 系统文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# 本地环境
+.env
+.env.local
