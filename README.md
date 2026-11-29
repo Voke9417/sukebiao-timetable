@@ -6,6 +6,8 @@
 [![No dependencies](https://img.shields.io/badge/dependencies-0-green.svg)](package.json)
 [![Offline first](https://img.shields.io/badge/offline-first-orange.svg)](#特性)
 
+> **在线演示 / Live demo: https://voke9417.github.io/sukebiao-timetable/**
+
 **中文** · [English](#english)
 
 <table>
@@ -75,7 +77,7 @@ npm start
 
 ## 部署
 
-- **GitHub Pages**：Fork 后开启 Settings → Pages → Source: GitHub Actions，推送到 `main` 即可自动部署（见 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)）。演示站只能托管静态文件，多端同步接口不可用。
+- **GitHub Pages**：Fork 后开启 Settings → Pages → Source: GitHub Actions，推送到 `main` 即可自动部署（见 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)）。本项目演示站：https://voke9417.github.io/sukebiao-timetable/ 。演示站只能托管静态文件，多端同步接口不可用。
 - **自托管**：任意静态服务器都能跑前端；需要同步时用 `npm start`，并确保服务监听 `PORT` 且绑定 `0.0.0.0`。
 
 ## License
@@ -144,7 +146,7 @@ Sync is optional — with it disabled the app behaves exactly like a static site
 
 ## Deploy
 
-- **GitHub Pages**: fork, then Settings → Pages → Source: GitHub Actions; pushing to `main` deploys automatically. Pages serves static files only, so the sync API is unavailable there.
+- **GitHub Pages**: fork, then Settings → Pages → Source: GitHub Actions; pushing to `main` deploys automatically. Live demo: https://voke9417.github.io/sukebiao-timetable/ . Pages serves static files only, so the sync API is unavailable there.
 - **Self-host**: any static server runs the frontend; use `npm start` for sync and make sure the service listens on `PORT` and binds `0.0.0.0`.
 
 ## License
