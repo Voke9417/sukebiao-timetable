@@ -1,7 +1,7 @@
 /* 素课表 · 离线缓存
    首屏只请求 index.html / styles.css / core.js；
    编辑模块在安装 Service Worker 时于后台预缓存，不参与首屏解析。 */
-var CACHE = 'sukebiao-v20';
+var CACHE = 'sukebiao-v21';
 // 首屏三件套：缺任何一个页面都只会停在「正在准备…」
 var CORE = ['./index.html', './styles.css', './core.js'];
 var FIRST_PAINT = ['./', './index.html', './styles.css', './core.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './apple-touch-icon-square.png'];
@@ -11,8 +11,8 @@ FIRST_PAINT.concat(LAZY).forEach(function (u) { if (ALL.indexOf(u) < 0) ALL.push
 
 /* 升级时最容易踩的坑：install 里用 cache.add() 抓文件，请求可能被旧 SW 的
    caches.match 命中、或被 HTTP 缓存应答，把「旧版文件」写进新版缓存；
-   在带访问控制的托管环境里，未带凭证的资源请求可能被拒绝；一旦核心
-   文件抓取失败，整个 install 就失败、新 SW 永远不接管。
+   而本站静态资源必须带首页种的 Cookie，不带就 403，一旦核心文件抓取失败
+   整个 install 就失败、新 SW 永远不接管。
 
    对策：用带版本号的 URL 强制走网络（旧缓存里没有这个键，不会命中），
    写回时仍用原始 URL 作键；网络失败则从旧缓存取同名文件兜底，
@@ -26,7 +26,7 @@ function refresh(c, u) {
         return c.put(u, res.clone());
       });
   }
-  // 首次安装时访问凭证可能尚未就绪，偶发并发失败：重试一次，再用旧缓存兜底
+  // 首次安装时 Cookie 刚种下，并发请求偶发 403：重试一次，再回退到旧缓存
   return once().catch(once).catch(function () {
     return caches.match(u).then(function (old) {
       if (old) return c.put(u, old);
@@ -55,7 +55,7 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// 导航链接可能带任意查询参数（分享码、埋点等），而预缓存的 index.html 不带参数。
+// 分享链接是 /?sharecode=xxx，而预缓存的 index.html 不带参数。
 // 导航请求统一读写同一个 HTML 缓存键：既不受链接参数影响，也保证二次开屏零网络、断网可用。
 var HTML_KEY = new URL('index.html', self.registration.scope).href;
 

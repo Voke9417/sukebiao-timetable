@@ -3,7 +3,7 @@
   'use strict';
 
   /* 应用版本：显示在编辑页底部，必须与 sw.js 的 CACHE 尾号一致（由 bump_version.py 同步） */
-  var APP_VERSION = 'v20';
+  var APP_VERSION = 'v21';
   var KEY = 'sukebiao.state.v1';
   var IMG_KEY = 'sukebiao.overlay.v1';
   var DAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
@@ -1202,9 +1202,11 @@
     }
     try {
       if (new URLSearchParams(location.search).get('demo') === '1' && !S.courses.length) { S.courses = demoCourses(); save(); }
-      var hv = location.hash.slice(1);
-      if (['day', 'week', 'notes', 'edit'].indexOf(hv) >= 0) S.ui.view = hv;
-      applyTheme(); bind(); switchView(S.ui.view || 'day'); renderAll(); syncOverlay();
+      // 每次打开都从「今天」页开始，不记住上次停留的视图；日期和周次也回到真正的今天
+      S.ui.view = 'day';
+      S.ui.offset = 0;
+      S.ui.selectedDate = iso(new Date());
+      applyTheme(); bind(); switchView('day'); renderAll(); syncOverlay();
       bootSync();
       if (periodsJustMigrated) {
         save();
