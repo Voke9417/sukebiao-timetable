@@ -3,7 +3,7 @@
   'use strict';
 
   /* 应用版本：显示在编辑页底部，必须与 sw.js 的 CACHE 尾号一致（由 bump_version.py 同步） */
-  var APP_VERSION = 'v22';
+  var APP_VERSION = 'v23';
   var KEY = 'sukebiao.state.v1';
   var IMG_KEY = 'sukebiao.overlay.v1';
   var DAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
@@ -1298,6 +1298,28 @@
     } catch (e) { }
   }
 
+  /* 自愈：检查缓存里的 core.js 版本是否与缓存名尾号一致。
+     若曾因升级时部分文件回退旧缓存造成「假升级」（新功能已生效、版本号还是旧的），
+     删掉被污染的缓存并触发重装，让下一次打开重新拉齐全部文件。 */
+  function healCache(reg) {
+    if (!('caches' in window)) return;
+    try {
+      caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return /^sukebiao-v\d+$/.test(k); }).map(function (k) {
+          return caches.open(k).then(function (c) {
+            return c.match('./core.js').then(function (r) {
+              return r && r.text().then(function (t) {
+                if (t.indexOf("APP_VERSION = '" + k.replace('sukebiao-', '') + "'") < 0) return caches.delete(k);
+              });
+            });
+          });
+        }));
+      }).then(function (res) {
+        if (res.some(Boolean) && reg) { try { reg.update(); } catch (e) { } }
+      }).catch(function () { });
+    } catch (e) { }
+  }
+
   /* ---------- 启动 ---------- */
   function init() {
     // 先注册 SW：即使下面界面渲染出错，联网时也能把缓存补齐，下次可自愈
@@ -1312,8 +1334,10 @@
           location.reload();
         });
         navigator.serviceWorker.register('sw.js').then(function (reg) {
+          if (!reg) return;
           // 显式检查更新，不依赖浏览器可能长达 24 小时的检查节流
-          if (reg) { try { reg.update(); } catch (e) { } }
+          try { reg.update(); } catch (e) { }
+          healCache(reg);
         }).catch(function () { });
       } catch (e) { }
     }
