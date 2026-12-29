@@ -104,7 +104,8 @@
     });
     c.globalAlpha = 1;
     c.textAlign = 'left'; c.fillStyle = PAPER.text; c.font = '600 21px ' + FONT;
-    c.fillText('课表 · 第 ' + week + ' 周', PAD + 36, 24);
+    var term = KB.currentTerm ? KB.currentTerm() : null;
+    c.fillText((term ? term.name + ' · ' : '课表 · ') + '第 ' + week + ' 周', PAD + 36, 24);
     var sun = KB.addDays(mon, n - 1);
     c.font = '12px ' + FONT; c.fillStyle = PAPER.sub;
     c.fillText(mon.getFullYear() + ' 年 ' + md(mon) + ' – ' + md(sun) + ' · 共 ' + st.weeks + ' 周', PAD + 36, 55);

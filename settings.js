@@ -23,7 +23,19 @@
 
   function render(slot) {
     slot.innerHTML = '<div class="subpanel">' +
-      '<div class="card"><h3>学期与周数</h3>' +
+      '<div class="card"><h3>学期管理 <button type="button" class="chip chip-primary" id="btnNewTerm">＋ 新建学期</button></h3>' +
+      '<div id="termList"></div>' +
+      '<div id="termForm" hidden>' +
+      '<label class="field"><span>学期名称</span><input type="text" id="termName" placeholder="如：2027 春季学期" maxlength="24"></label>' +
+      '<div class="field-grid">' +
+      '<label class="field"><span>第 1 周的周一</span><input type="date" id="termStart"></label>' +
+      '<label class="field"><span>总周数</span><input type="number" id="termWeeks" min="1" max="30"></label></div>' +
+      '<label class="field field-switch"><span>复制当前学期的课程</span><input type="checkbox" id="termCopy" class="switch"></label>' +
+      '<div class="row-actions" style="margin-top:6px"><button type="button" class="btn btn-ghost" id="btnTermCancel">取消</button>' +
+      '<button type="button" class="btn btn-primary" id="btnTermCreate">创建并切换</button></div></div>' +
+      '<p class="tip">不同学期的课程与便签分别保存，点学期名即可切换。当前学期就是正在查看的那一个。</p></div>' +
+
+      '<div class="card"><h3>当前学期设置</h3>' +
       '<label class="field"><span>第 1 周的周一</span><input type="date" id="setStart"></label>' +
       '<label class="field"><span>本学期总周数</span><input type="number" id="setWeeks" min="1" max="30" step="1"></label>' +
       '<p class="tip" id="semesterTip"></p></div>' +
@@ -57,6 +69,7 @@
 
     $('setStart').value = st().start;
     $('setWeeks').value = st().weeks;
+    refreshTerms();
     refreshSemesterTip();
     renderPeriodList();
     refreshStorage();
@@ -67,8 +80,46 @@
   }
 
   function refreshSemesterTip() {
-    var sd = KB.parseISO(st().start);
-    $('semesterTip').textContent = '学期从 ' + KB.iso(sd) + ' 开始，共 ' + st().weeks + ' 周；今天是第 ' + KB.currentWeek() + ' 周。单双周按这个起始日推算。';
+    var sd = KB.parseISO(st().start), t = KB.currentTerm();
+    $('semesterTip').textContent = (t ? t.name + '：' : '') + '学期从 ' + KB.iso(sd) +
+      ' 开始，共 ' + st().weeks + ' 周；今天是第 ' + KB.currentWeek() + ' 周。单双周按这个起始日推算。';
+  }
+  function refreshTerms() {
+    var list = $('termList'); if (!list) return;
+    var terms = KB.state.terms || [];
+    list.innerHTML = terms.map(function (t) {
+      var a = (KB.state.termArchive || {})[t.id] || {};
+      var count = (t.id === KB.state.termId ? (KB.state.courses || []) : (a.courses || [])).length;
+      var active = t.id === KB.state.termId;
+      return '<div class="course-row term-row' + (active ? ' is-active' : '') + '" data-id="' + KB.esc(t.id) + '">' +
+        '<button type="button" class="cr-main term-switch" data-act="switch">' +
+        '<b>' + KB.esc(t.name) + (active ? '<span class="term-now">当前</span>' : '') + '</b>' +
+        '<small>' + KB.esc(t.start) + ' 起 · 共 ' + t.weeks + ' 周 · ' + count + ' 门课</small></button>' +
+        '<button type="button" class="cr-btn" data-act="rename">改名</button>' +
+        '<button type="button" class="cr-del" data-act="del" aria-label="删除">×</button></div>';
+    }).join('');
+    list.onclick = function (e) {
+      var row = e.target.closest('.term-row'); if (!row) return;
+      var t = KB.termOf(row.dataset.id); if (!t) return;
+      var b = e.target.closest('[data-act]'); if (!b) return;
+      var act = b.dataset.act;
+      if (act === 'switch') {
+        KB.switchTerm(t.id); refreshTerms();
+        $('setStart').value = st().start; $('setWeeks').value = st().weeks; refreshSemesterTip();
+      } else if (act === 'rename') {
+        var name = window.prompt('学期名称', t.name);
+        if (name && KB.renameTerm(t.id, name)) refreshTerms();
+      } else if (act === 'del') {
+        if (!window.confirm('删除学期「' + t.name + '」及其课程与便签？此操作无法撤销。')) return;
+        if (KB.deleteTerm(t.id)) {
+          refreshTerms(); $('setStart').value = st().start; $('setWeeks').value = st().weeks; refreshSemesterTip();
+        }
+      }
+    };
+  }
+  function syncTermFields() {
+    $('setStart').value = st().start; $('setWeeks').value = st().weeks;
+    refreshTerms(); refreshSemesterTip();
   }
   function refreshStorage() {
     var size = 0; try { size = new Blob([JSON.stringify(KB.state)]).size; } catch (e) { }
@@ -118,8 +169,31 @@
   }
 
   function bind() {
-    $('setStart').onchange = function () { st().start = this.value; KB.save(); refreshSemesterTip(); KB.renderAll(); KB.toast('学期起始已更新'); };
-    $('setWeeks').onchange = function () { st().weeks = Math.max(1, Math.min(30, +this.value || 20)); this.value = st().weeks; KB.save(); refreshSemesterTip(); KB.renderAll(); };
+    $('setStart').onchange = function () {
+      KB.updateTermMeta(KB.state.termId, this.value, st().weeks);
+      syncTermFields(); KB.toast('学期起始已更新');
+    };
+    $('setWeeks').onchange = function () {
+      var w = Math.max(1, Math.min(30, +this.value || 20));
+      KB.updateTermMeta(KB.state.termId, st().start, w);
+      this.value = st().weeks; syncTermFields();
+    };
+    $('btnNewTerm').onclick = function () {
+      var f = $('termForm'); f.hidden = false;
+      $('termName').value = '';
+      $('termStart').value = st().start;
+      $('termWeeks').value = st().weeks;
+      $('termCopy').checked = false;
+      $('termName').focus();
+    };
+    $('btnTermCancel').onclick = function () { $('termForm').hidden = true; };
+    $('btnTermCreate').onclick = function () {
+      var name = $('termName').value.trim();
+      if (!name) { KB.toast('先填学期名称'); $('termName').focus(); return; }
+      KB.createTerm({ name: name, start: $('termStart').value, weeks: $('termWeeks').value, copyCourses: $('termCopy').checked });
+      $('termForm').hidden = true;
+      syncTermFields();
+    };
     $('themePicker').onclick = function (e) {
       var b = e.target.closest('button'); if (!b) return;
       st().theme = b.dataset.theme; KB.save(); KB.applyTheme(); syncThemeButtons(); KB.toast('配色已切换');
@@ -157,8 +231,10 @@
   }
 
   function exportJson() {
-    var data = { version: 4, exportedAt: new Date().toISOString(), settings: st(),
-      courses: KB.state.courses, notes: KB.state.notes || [], tombstones: KB.state.tombstones || [] };
+    var data = { version: 5, exportedAt: new Date().toISOString(), settings: st(),
+      courses: KB.state.courses, notes: KB.state.notes || [], tombstones: KB.state.tombstones || [],
+      terms: KB.state.terms || [], termId: KB.state.termId,
+      termArchive: KB.state.termArchive || {}, termsAt: KB.state.termsAt || 0 };
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -190,6 +266,18 @@
         if (typeof KB.state.settings.showEndTime !== 'boolean') KB.state.settings.showEndTime = true;
         if (!Array.isArray(KB.state.settings.periods) || !KB.state.settings.periods.length) KB.resetAll();
         KB.state.tombstones = Array.isArray(o.tombstones) ? o.tombstones : [];
+        // 多学期字段（v5 起）；旧备份没有则用当前数据建一个默认学期
+        if (Array.isArray(o.terms) && o.terms.length) {
+          KB.state.terms = o.terms;
+          KB.state.termId = o.terms.some(function (t) { return t.id === o.termId; }) ? o.termId : o.terms[0].id;
+          KB.state.termArchive = (o.termArchive && typeof o.termArchive === 'object') ? o.termArchive : {};
+          KB.state.termsAt = Number(o.termsAt) || 0;
+        } else {
+          var tid = 't' + Date.now().toString(36);
+          KB.state.terms = [{ id: tid, name: KB.currentTerm() ? KB.currentTerm().name : '默认学期',
+            start: st().start, weeks: st().weeks, createdAt: Date.now(), updatedAt: 0 }];
+          KB.state.termId = tid; KB.state.termArchive = {}; KB.state.termsAt = 0;
+        }
         KB.save(); KB.applyTheme(); KB.renderAll(); refreshStorage(); KB.toast('备份已恢复');
       } catch (e) { KB.toast('文件不是有效的课表备份'); }
     };

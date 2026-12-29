@@ -32,6 +32,7 @@
 - **秒开 + 全离线**：Service Worker 预缓存全部资源，第二次打开零网络，断网照常用。
 - **截图导入**：把课表截图导进来，照着底图对齐填课，不用手敲。
 - **单双周与指定周次**：`6-10、12-17 周 · 单周`这类组合规则可以叠加，不支持的课自动弱显示而不是消失。
+- **多学期管理**：按学期分别保存课程与便签，一键切换，可新建、改名、复制课程或删除；老数据会自动归入第一个学期。
 - **12 节时段可改**，还能导出带低饱和配色的 PNG 课表。
 - **三类便签**：有安排（某天某时段）、有截止（到期提醒）、随手记（不带时间，只留在便签页，不污染课表和今日页）。
 - **长按 1.5 秒标记完成**，不用点进详情。
@@ -103,6 +104,7 @@ Most timetable apps either take seconds to open, go blank offline, or ship the e
 - **Fast and offline-first**: a service worker pre-caches everything; the second open needs no network.
 - **Import from screenshots**: align the timetable image as a background and fill courses without typing everything.
 - **Week parity and ranges**: combine rules like `weeks 6-10, 12-17 · odd weeks`; inapplicable courses are dimmed instead of hidden.
+- **Multiple terms**: courses and notes are stored per term; switch, create, rename, copy courses or delete with one tap. Existing data is migrated into the first term automatically.
 - **Editable 12-period schedule** and a low-saturation PNG export.
 - **Three kinds of notes**: scheduled events, deadlines with reminders, and free-form notes that only live on the notes page.
 - **Long-press 1.5s to complete** an item, without opening a dialog.

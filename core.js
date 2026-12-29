@@ -3,7 +3,7 @@
   'use strict';
 
   /* 应用版本：显示在编辑页底部，必须与 sw.js 的 CACHE 尾号一致（由 bump_version.py 同步） */
-  var APP_VERSION = 'v21';
+  var APP_VERSION = 'v22';
   var KEY = 'sukebiao.state.v1';
   var IMG_KEY = 'sukebiao.overlay.v1';
   var DAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
@@ -15,20 +15,29 @@
   ];
   var PERIODS_TAG = 'photo-2026-11-09';
   function defaultPeriods() { return DEFAULT_PERIODS.map(function (p) { return { start: p[0], end: p[1] }; }); }
+  function inferTermName(startISO) {
+    var d = parseISO(startISO), y = d.getFullYear(), m = d.getMonth() + 1;
+    return y + (m >= 7 ? ' 秋季学期' : m <= 3 ? ' 春季学期' : ' 学期');
+  }
   var MODULES = { editor: 'KBEditor', importer: 'KBImporter', settings: 'KBSettings', exporter: 'KBExporter', notes: 'KBNotes', sync: 'KBSync' };
   var THEME_COLORS = { warm: '#F4F3EF', cool: '#F0F3F5', sage: '#F0F3EE', clay: '#F5F1ED', mist: '#F2F1F5', night: '#1D2122' };
 
   function defaults() {
     var m = mondayOf(new Date());
     m.setDate(m.getDate() - 9 * 7);
+    var start = iso(m), tid = 't' + Date.now().toString(36);
     return {
       settings: {
-        start: iso(m), weeks: 20, weekend: true, theme: 'warm', showOffWeek: true, showEndTime: true,
+        start: start, weeks: 20, weekend: true, theme: 'warm', showOffWeek: true, showEndTime: true,
         periodsTag: PERIODS_TAG, periods: defaultPeriods()
       },
       courses: [],
       notes: [],
       tombstones: [],
+      terms: [{ id: tid, name: inferTermName(start), start: start, weeks: 20, createdAt: Date.now(), updatedAt: 0 }],
+      termId: tid,
+      termArchive: {},
+      termsAt: 0,
       ui: { view: 'day', offset: 0, selectedDate: iso(new Date()), gridWide: false }
     };
   }
@@ -75,6 +84,17 @@
         if (!n.date) n.date = '';
         return n;
       }).filter(Boolean);
+      // 多学期：老数据自动成为第一个学期，当前课程/便签原样保留，不丢数据
+      if (!Array.isArray(o.terms) || !o.terms.length) {
+        var s0 = o.settings.start || d.settings.start;
+        var tid0 = 't' + Date.now().toString(36);
+        o.terms = [{ id: tid0, name: inferTermName(s0), start: s0,
+          weeks: Number(o.settings.weeks) || 20, createdAt: Date.now(), updatedAt: 0 }];
+        o.termId = tid0; o.termArchive = {}; o.termsAt = 0;
+      }
+      if (!o.termId || !o.terms.some(function (t) { return t && t.id === o.termId; })) o.termId = o.terms[0].id;
+      if (!o.termArchive || typeof o.termArchive !== 'object') o.termArchive = {};
+      if (!Number(o.termsAt)) o.termsAt = 0;
       if (!o.ui) o.ui = d.ui;
       if (typeof o.settings.weekend !== 'boolean') o.settings.weekend = true;
       if (typeof o.settings.showOffWeek !== 'boolean') o.settings.showOffWeek = true;
@@ -95,6 +115,100 @@
     S.tombstones = S.tombstones.filter(function (t) { return t.id !== id; });
     S.tombstones.push({ id: String(id), deletedAt: Date.now() });
     if (S.tombstones.length > 800) S.tombstones = S.tombstones.slice(-800);
+  }
+  /* ---------- 多学期：当前学期仍用顶层字段，其他学期按 id 归档 ---------- */
+  function currentTerm() {
+    var ts = S.terms || [];
+    for (var i = 0; i < ts.length; i++) if (ts[i].id === S.termId) return ts[i];
+    return ts[0] || null;
+  }
+  function termOf(id) {
+    return (S.terms || []).filter(function (t) { return t && t.id === id; })[0] || null;
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o == null ? [] : o)); }
+  function syncTermMeta() {
+    var t = currentTerm(); if (!t) return;
+    t.start = S.settings.start; t.weeks = Number(S.settings.weeks) || 20;
+  }
+  function archiveCurrent() {
+    syncTermMeta();
+    if (!S.termArchive || typeof S.termArchive !== 'object') S.termArchive = {};
+    S.termArchive[S.termId] = {
+      courses: clone(S.courses), notes: clone(S.notes), tombstones: clone(S.tombstones)
+    };
+  }
+  function switchTerm(id, quiet) {
+    var t = termOf(id); if (!t) return false;
+    if (id !== S.termId) {
+      archiveCurrent();
+      var a = (S.termArchive || {})[id] || {};
+      S.courses = clone(a.courses); S.notes = clone(a.notes); S.tombstones = clone(a.tombstones);
+      S.settings.start = t.start; S.settings.weeks = Number(t.weeks) || 20;
+      S.termId = id;
+      S.ui.offset = 0; S.ui.selectedDate = iso(new Date());
+      S.termsAt = Date.now();
+      save(); renderAll();
+      if (!quiet) toast('已切换到 ' + t.name);
+    } else { syncTermMeta(); save(); renderAll(); }
+    return true;
+  }
+  function createTerm(opt) {
+    opt = opt || {};
+    var name = String(opt.name || '').trim() || '新学期';
+    var start = opt.start || iso(mondayOf(new Date()));
+    var weeks = Math.max(1, Math.min(30, Number(opt.weeks) || 20));
+    // 复制课程要换新 id，避免跨学期同 id 与同步墓碑互相误伤
+    var copied = opt.copyCourses ? (S.courses || []).map(function (c) {
+      return Object.assign(clone(c), { id: uid(), updatedAt: Date.now() });
+    }) : [];
+    archiveCurrent();
+    var id = uid(), now = Date.now();
+    var t = { id: id, name: name, start: start, weeks: weeks, createdAt: now, updatedAt: now };
+    S.terms.push(t);
+    S.termArchive[id] = { courses: copied, notes: [], tombstones: [] };
+    S.termId = id;
+    S.settings.start = start; S.settings.weeks = weeks;
+    S.courses = clone(copied); S.notes = []; S.tombstones = [];
+    S.ui.offset = 0; S.ui.selectedDate = iso(new Date());
+    S.termsAt = now;
+    save(); renderAll();
+    toast('已创建并切换到 ' + name);
+    return t;
+  }
+  function renameTerm(id, name) {
+    var t = termOf(id); name = String(name || '').trim();
+    if (!t || !name) return false;
+    t.name = name; t.updatedAt = Date.now(); S.termsAt = Date.now();
+    save(); renderHeader(); return true;
+  }
+  function updateTermMeta(id, start, weeks) {
+    var t = termOf(id); if (!t) return false;
+    t.start = start; t.weeks = Math.max(1, Math.min(30, Number(weeks) || 20));
+    t.updatedAt = Date.now(); S.termsAt = Date.now();
+    if (id === S.termId) { S.settings.start = t.start; S.settings.weeks = t.weeks; }
+    save(); renderAll(); return true;
+  }
+  function deleteTerm(id) {
+    if ((S.terms || []).length <= 1) { toast('至少保留一个学期'); return false; }
+    var t = termOf(id); if (!t) return false;
+    var wasCurrent = (id === S.termId);
+    var next = (S.terms || []).filter(function (x) { return x.id !== id; })[0];
+    // 必须先归档并切走，再从列表里移除；否则 currentTerm() 会找不到旧 termId
+    // 而退回到 ts[0]，把被删学期的起止日期写到别的学期上
+    if (wasCurrent) {
+      archiveCurrent();
+      var a = (S.termArchive || {})[next.id] || {};
+      S.courses = clone(a.courses); S.notes = clone(a.notes); S.tombstones = clone(a.tombstones);
+      S.settings.start = next.start; S.settings.weeks = Number(next.weeks) || 20;
+      S.termId = next.id;
+      S.ui.offset = 0; S.ui.selectedDate = iso(new Date());
+    }
+    S.terms = S.terms.filter(function (x) { return x.id !== id; });
+    if (S.termArchive) delete S.termArchive[id];
+    S.termsAt = Date.now();
+    save(); renderAll();
+    toast('已删除学期「' + t.name + '」');
+    return true;
   }
   function loadOverlay() { try { return JSON.parse(localStorage.getItem(IMG_KEY)) || null; } catch (e) { return null; } }
   function saveOverlay() {
@@ -360,9 +474,10 @@
 
   /* ---------- 渲染 ---------- */
   function renderHeader() {
-    var w = shownWeek(), total = Number(S.settings.weeks);
-    $('semesterLabel').textContent = w < 1 ? '开学前 · 第 ' + w + ' 周'
-      : w > total ? '学期已结束 · 第 ' + w + ' 周' : '第 ' + w + ' 周 / 共 ' + total + ' 周';
+    var w = shownWeek(), total = Number(S.settings.weeks), t = currentTerm();
+    var prefix = t ? t.name + ' · ' : '';
+    $('semesterLabel').textContent = prefix + (w < 1 ? '开学前 · 第 ' + w + ' 周'
+      : w > total ? '学期已结束 · 第 ' + w + ' 周' : '第 ' + w + ' 周 / 共 ' + total + ' 周');
   }
   function renderWeekstrip() {
     // 日期条固定 7 天：便利用今日页看周末便利贴。
@@ -1123,6 +1238,8 @@
     get state() { return S; },
     setState: function (o) { S = o; },
     save: save, markDeleted: markDeleted, $: $, esc: esc, toast: toast, uid: uid,
+    currentTerm: currentTerm, termOf: termOf, switchTerm: switchTerm, createTerm: createTerm,
+    renameTerm: renameTerm, updateTermMeta: updateTermMeta, deleteTerm: deleteTerm,
     DAY_NAMES: DAY_NAMES, THEME_COLORS: THEME_COLORS,
     colorIndex: colorIndex, applies: applies, repeatLabel: repeatLabel, coursesOn: coursesOn,
     parseRanges: parseRanges, normalizeRanges: normalizeRanges, rangeValue: rangeValue, rangeLabel: rangeLabel,

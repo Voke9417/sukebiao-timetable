@@ -1,7 +1,7 @@
 /* 素课表 · 离线缓存
    首屏只请求 index.html / styles.css / core.js；
    编辑模块在安装 Service Worker 时于后台预缓存，不参与首屏解析。 */
-var CACHE = 'sukebiao-v21';
+var CACHE = 'sukebiao-v22';
 // 首屏三件套：缺任何一个页面都只会停在「正在准备…」
 var CORE = ['./index.html', './styles.css', './core.js'];
 var FIRST_PAINT = ['./', './index.html', './styles.css', './core.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './apple-touch-icon-square.png'];

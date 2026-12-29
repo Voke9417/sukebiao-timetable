@@ -117,26 +117,58 @@
     if (typeof n.done !== 'boolean') n.done = false;
     if (!n.date) n.date = '';
     if (!Number(n.updatedAt)) n.updatedAt = 0;
+    return n;
+  }
+  function normalizeTerm(t) {
+    if (!t.name) t.name = '学期';
+    if (!t.start) t.start = KB.state.settings.start;
+    if (!Number(t.weeks)) t.weeks = 20;
+    return t;
   }
   function applyRemote(remote) {
     merging = true;
     try {
-      var st = KB.state;
-      st.tombstones = mergeTombs(remote.tombstones, st.tombstones);
-      st.courses = mergeList(remote.courses, st.courses, st.tombstones);
-      st.notes = mergeList(remote.notes, st.notes, st.tombstones);
-      st.notes.forEach(normalizeNote);
-      // 结构性设置跟随云端，显示偏好保持本端
-      if (remote.settings) {
+      var st = KB.state, myId = st.termId, theirId = remote.termId || myId;
+      function pack(list, notes, tombs) { return { courses: list || [], notes: notes || [], tombstones: tombs || [] }; }
+      // 各端活跃数据先折算成该学期的归档，再按学期 id 逐项合并，
+      // 这样两端即使停在不同学期，课程也不会混到同一个学期里
+      var arch = {};
+      Object.keys(st.termArchive || {}).forEach(function (id) { arch[id] = st.termArchive[id]; });
+      arch[myId] = pack(st.courses, st.notes, st.tombstones);
+      var rArch = Object.assign({}, remote.termArchive || {});
+      rArch[theirId] = pack(remote.courses, remote.notes, remote.tombstones);
+      Object.keys(rArch).forEach(function (id) {
+        var x = arch[id], y = rArch[id];
+        if (!y || typeof y !== 'object') return;
+        if (!x) { arch[id] = y; return; }
+        var t = mergeTombs(y.tombstones, x.tombstones);
+        arch[id] = {
+          courses: mergeList(y.courses, x.courses, t),
+          notes: mergeList(y.notes, x.notes, t).map(normalizeNote),
+          tombstones: t
+        };
+      });
+      var ts = mergeList(remote.terms || [], st.terms || []).map(normalizeTerm);
+      if (ts.length) st.terms = ts;
+      st.termArchive = arch;
+      var mine = arch[myId] || pack([], [], []);
+      st.courses = mine.courses; st.notes = mine.notes; st.tombstones = mine.tombstones;
+      // 结构性设置只在两端处于同一学期时跟随云端，显示偏好始终本端保留
+      if (remote.settings && theirId === myId) {
         STRUCT.forEach(function (k) { if (remote.settings[k] !== undefined) st.settings[k] = remote.settings[k]; });
       }
+      var cur = st.terms.filter(function (t) { return t.id === myId; })[0];
+      if (cur) { st.settings.start = cur.start; st.settings.weeks = cur.weeks; }
+      st.termsAt = Math.max(Number(remote.termsAt) || 0, Number(st.termsAt) || 0);
       KB.save(); KB.renderAll();
     } finally { merging = false; }
   }
   function payload() {
     var st = KB.state, s = {};
     STRUCT.forEach(function (k) { s[k] = st.settings[k]; });
-    return { v: 1, at: Date.now(), settings: s, courses: st.courses || [], notes: st.notes || [], tombstones: st.tombstones || [] };
+    return { v: 2, at: Date.now(), settings: s, termId: st.termId,
+      courses: st.courses || [], notes: st.notes || [], tombstones: st.tombstones || [],
+      terms: st.terms || [], termArchive: st.termArchive || {}, termsAt: st.termsAt || 0 };
   }
 
   function syncNow(force) { return attemptSync(force, 0); }

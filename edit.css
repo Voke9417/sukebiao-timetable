@@ -163,6 +163,12 @@ textarea { width: 100%; background: var(--surface-2); border: 1px solid var(--li
 .check-line input { width: 16px; height: 16px; accent-color: var(--accent); }
 .note-kind-tag { font-size: 9px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: 1px; }
 
+/* 学期管理 */
+.term-row { border-left-color: var(--line); }
+.term-row.is-active { border-color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); }
+.term-switch { background: transparent; text-align: left; padding: 0; }
+.term-now { font-size: 9px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: 1px; }
+
 @media (min-width: 620px) {
   .period-list { grid-template-columns: repeat(3, 1fr); }
   .period-editor { grid-template-columns: repeat(3, 1fr); }
